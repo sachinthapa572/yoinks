@@ -7,6 +7,27 @@ import {Readable} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 import {formatBytes} from './format.js'
 
+/**
+ * Defense-in-depth: only http(s) URLs are allowed through to yt-dlp.
+ * yt-dlp accepts many protocol handlers (file://, rtmp://, data:, …) that
+ * could read local files or reach unintended destinations. The frontend
+ * validates this too, but probe()/download() must not trust their callers.
+ */
+function assertSafeUrl(url: string): void {
+  const trimmed = url.trim()
+  if (!trimmed) throw new Error('No URL provided.')
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    throw new Error(`Invalid URL: ${trimmed}`)
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Unsupported URL protocol "${parsed.protocol}". Only http and https are allowed.`)
+  }
+}
+
+// TODO : rather then this allow the user to select the specific folder as per there wish
 const YOINKS_DIR = path.join(os.homedir(), '.yoinks', 'bin')
 const RELEASE_BASE = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download'
 
@@ -104,6 +125,7 @@ export type ProbeResult = {
 }
 
 export async function probe(ytdlp: string, url: string, signal?: AbortSignal): Promise<ProbeResult> {
+  assertSafeUrl(url)
   const stdout = await new Promise<string>((resolve, reject) => {
     const child = spawn(ytdlp, ['-J', '--no-playlist', '--no-warnings', url], {signal})
     let out = ''
@@ -228,6 +250,7 @@ export function download(
   handlers: DownloadHandlers,
   signal?: AbortSignal,
 ): Promise<string> {
+  assertSafeUrl(opts.url)
   const args = [
     ...(opts.infoJsonPath ? ['--load-info-json', opts.infoJsonPath] : [opts.url]),
     ...opts.choice.args,
