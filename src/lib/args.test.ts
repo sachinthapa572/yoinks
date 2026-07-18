@@ -26,6 +26,45 @@ test('rejects missing, invalid, and unknown options', () => {
   assert.match(parseArgs(['--theme', 'sepia']).error ?? '', /unknown theme/)
   assert.match(parseArgs(['--wat']).error ?? '', /unknown option/)
   assert.match(parseArgs(['one', 'two']).error ?? '', /single url/)
+  assert.match(parseArgs(['-o']).error ?? '', /needs a directory/)
+  assert.match(parseArgs(['--out-dir']).error ?? '', /needs a directory/)
+})
+
+test('parses -o with a spaced value', () => {
+  assert.deepEqual(parseArgs(['-o', '/tmp/videos', 'https://example.com/video']), {
+    help: false,
+    version: false,
+    outDir: '/tmp/videos',
+    initialUrl: 'https://example.com/video',
+  })
+})
+
+test('parses --out-dir with a spaced value', () => {
+  assert.deepEqual(parseArgs(['--out-dir', './downloads', 'https://example.com/video']), {
+    help: false,
+    version: false,
+    outDir: './downloads',
+    initialUrl: 'https://example.com/video',
+  })
+})
+
+test('parses --out-dir= with equals syntax', () => {
+  assert.deepEqual(parseArgs(['https://example.com/video', '--out-dir=/home/user/vids']), {
+    help: false,
+    version: false,
+    outDir: '/home/user/vids',
+    initialUrl: 'https://example.com/video',
+  })
+})
+
+test('combines -o with --theme', () => {
+  assert.deepEqual(parseArgs(['-o', './out', '--theme', 'dark', 'https://example.com/video']), {
+    help: false,
+    version: false,
+    outDir: './out',
+    themeMode: 'dark',
+    initialUrl: 'https://example.com/video',
+  })
 })
 
 test('recognizes only supported modes and cycles through all of them', () => {

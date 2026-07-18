@@ -23,11 +23,12 @@ const HELP = `
     $ yoinks                 (prompts for a url)
 
   Options
-    --theme <mode>  use auto, light, or dark for this run
-    -h, --help      show this help
-    -v, --version   show version
+    -o, --out-dir <dir>  save downloads to this directory
+    --theme <mode>       use auto, light, or dark for this run
+    -h, --help           show this help
+    -v, --version        show version
 
-  Downloads are saved to ~/Downloads.
+  Downloads are saved to ~/Downloads by default.
   Powered by yt-dlp — YouTube, X, Instagram, Threads, TikTok & 1800+ sites.
 `
 
@@ -50,6 +51,7 @@ if (args.version) {
 
 const initialUrl = args.initialUrl
 const initialThemeMode = args.themeMode ?? 'auto'
+const outDir = args.outDir
 
 const isTTY = Boolean(process.stdout.isTTY)
 
@@ -85,6 +87,7 @@ const {waitUntilExit} = render(
     initialUrl={initialUrl}
     clipboardUrl={clipboardUrl}
     initialThemeMode={initialThemeMode}
+    outDir={outDir}
     onOutcome={result => (outcome = result)}
   />,
   // keep a copy of every frame so clicks can be hit-tested against it
