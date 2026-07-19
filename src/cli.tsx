@@ -24,6 +24,7 @@ const HELP = `
 
   Options
     -o, --out-dir <dir>  save downloads to this directory
+    -a, --audio          skip picker, download audio only
     --theme <mode>       use auto, light, or dark for this run
     -h, --help           show this help
     -v, --version        show version
@@ -52,6 +53,7 @@ if (args.version) {
 const initialUrl = args.initialUrl
 const initialThemeMode = args.themeMode ?? 'auto'
 const outDir = args.outDir
+const autoAudio = args.audio
 
 const isTTY = Boolean(process.stdout.isTTY)
 
@@ -88,6 +90,7 @@ const {waitUntilExit} = render(
     clipboardUrl={clipboardUrl}
     initialThemeMode={initialThemeMode}
     outDir={outDir}
+    autoAudio={autoAudio}
     onOutcome={result => (outcome = result)}
   />,
   // keep a copy of every frame so clicks can be hit-tested against it

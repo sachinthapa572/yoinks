@@ -131,6 +131,7 @@ type AppProps = {
   clipboardUrl?: string
   initialThemeMode?: ThemeMode
   outDir?: string
+  autoAudio?: boolean
   onOutcome: (outcome: Outcome) => void
 }
 
@@ -140,9 +141,11 @@ export function App({initialThemeMode = 'auto', ...props}: AppProps) {
     setThemeMode(nextThemeMode)
   }, [])
 
+  const {autoAudio, ...rest} = props
+
   return (
     <ThemeProvider mode={themeMode}>
-      <AppContent {...props} cycleTheme={cycleTheme} />
+      <AppContent {...rest} autoAudio={autoAudio} cycleTheme={cycleTheme} />
     </ThemeProvider>
   )
 }
@@ -151,12 +154,14 @@ function AppContent({
   initialUrl,
   clipboardUrl,
   outDir,
+  autoAudio,
   onOutcome,
   cycleTheme,
 }: {
   initialUrl?: string
   clipboardUrl?: string
   outDir?: string
+  autoAudio?: boolean
   onOutcome: (outcome: Outcome) => void
   cycleTheme: () => void
 }) {
@@ -179,6 +184,42 @@ function AppContent({
   const boxWidth = Math.max(14, Math.min(64, columns - 6))
   const contentWidth = Math.max(10, Math.min(columns - 4, 78))
 
+  const startDownload = useCallback((choice: DownloadChoice) => {
+    const controller = new AbortController()
+    abortRef.current = controller
+    setPhase({name: 'downloading', choice, processing: false})
+    void (async () => {
+      const handlers = {
+        onProgress: (progress: DownloadProgress) =>
+          setPhase(prev => (prev.name === 'downloading' ? {...prev, progress, processing: false} : prev)),
+        onProcessing: () =>
+          setPhase(prev => (prev.name === 'downloading' ? {...prev, processing: true} : prev)),
+      }
+      try {
+        const ffmpegLocation = await findFfmpeg()
+        const base = {ytdlp: ytdlpRef.current, ffmpegLocation, url, choice, outDir: outDir ?? DEFAULT_OUT_DIR}
+        let filepath: string
+        try {
+          // reuse the probe's metadata — starts immediately instead of re-extracting
+          filepath = await download({...base, infoJsonPath: infoJsonRef.current}, handlers, controller.signal)
+        } catch (error) {
+          if (controller.signal.aborted) throw error
+          // media urls in the cached info can expire — retry with a fresh extraction
+          setPhase(prev =>
+            prev.name === 'downloading' ? {...prev, progress: undefined, refreshing: true} : prev,
+          )
+          filepath = await download(base, handlers, controller.signal)
+        }
+        onOutcome({filepath})
+        setHistory(addToHistory(url))
+        setPhase({name: 'done', filepath})
+      } catch (error) {
+        if (controller.signal.aborted) return
+        setPhase({name: 'error', message: error instanceof Error ? error.message : String(error)})
+      }
+    })()
+  }, [url, outDir, onOutcome])
+
   const startProbe = useCallback(async (targetUrl: string) => {
     const controller = new AbortController()
     abortRef.current = controller
@@ -199,14 +240,22 @@ function AppContent({
       if (controller.signal.aborted) return
       infoJsonRef.current = infoJsonPath
       setInfo(videoInfo)
-      setChoices(buildChoices(videoInfo))
+      const newChoices = buildChoices(videoInfo)
+      setChoices(newChoices)
       highlightRef.current = 0
+      if (autoAudio) {
+        const audioIdx = newChoices.findIndex(c => c.kind === 'audio')
+        if (audioIdx >= 0) {
+          startDownload(newChoices[audioIdx])
+          return
+        }
+      }
       setPhase({name: 'picking'})
     } catch (error) {
       if (controller.signal.aborted) return
       setPhase({name: 'error', message: error instanceof Error ? error.message : String(error)})
     }
-  }, [])
+  }, [autoAudio, startDownload])
 
   useEffect(() => {
     if (initialUrl) void startProbe(initialUrl)
@@ -254,40 +303,7 @@ function AppContent({
   const clipboardAccepted = Boolean(clipboardUrl) && urlInput === clipboardUrl
 
   const handlePick = (item: {value: number}) => {
-    const choice = choices[item.value]
-    const controller = new AbortController()
-    abortRef.current = controller
-    setPhase({name: 'downloading', choice, processing: false})
-    void (async () => {
-      const handlers = {
-        onProgress: (progress: DownloadProgress) =>
-          setPhase(prev => (prev.name === 'downloading' ? {...prev, progress, processing: false} : prev)),
-        onProcessing: () =>
-          setPhase(prev => (prev.name === 'downloading' ? {...prev, processing: true} : prev)),
-      }
-      try {
-        const ffmpegLocation = await findFfmpeg()
-        const base = {ytdlp: ytdlpRef.current, ffmpegLocation, url, choice, outDir: outDir ?? DEFAULT_OUT_DIR}
-        let filepath: string
-        try {
-          // reuse the probe's metadata — starts immediately instead of re-extracting
-          filepath = await download({...base, infoJsonPath: infoJsonRef.current}, handlers, controller.signal)
-        } catch (error) {
-          if (controller.signal.aborted) throw error
-          // media urls in the cached info can expire — retry with a fresh extraction
-          setPhase(prev =>
-            prev.name === 'downloading' ? {...prev, progress: undefined, refreshing: true} : prev,
-          )
-          filepath = await download(base, handlers, controller.signal)
-        }
-        onOutcome({filepath})
-        setHistory(addToHistory(url))
-        setPhase({name: 'done', filepath})
-      } catch (error) {
-        if (controller.signal.aborted) return
-        setPhase({name: 'error', message: error instanceof Error ? error.message : String(error)})
-      }
-    })()
+    startDownload(choices[item.value])
   }
 
   let hints: Array<[string, string]> = [...HINTS[phase.name], ['^t', `theme:${theme.mode}`]]

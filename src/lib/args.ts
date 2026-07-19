@@ -6,6 +6,7 @@ export type CliArgs = {
   initialUrl?: string
   themeMode?: ThemeMode
   outDir?: string
+  audio?: boolean
   error?: string
 }
 
@@ -26,6 +27,8 @@ export function parseArgs(args: string[]): CliArgs {
     } else if (arg.startsWith('--out-dir=')) {
       const value = arg.slice('--out-dir='.length)
       result.outDir = value
+    } else if (arg === '-a' || arg === '--audio') {
+      result.audio = true
     } else if (arg === '--theme') {
       const value = args[++index]
       if (!value) return {...result, error: '--theme needs a value: auto, light, or dark'}
